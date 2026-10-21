@@ -7,8 +7,58 @@ on:
     branches: [ main ]
 
 jobs:
+  # 1. Unit tests run first. If any test fails, this job fails and the
+  #    build jobs below (needs: unit-tests) are skipped, so the pipeline stops.
+  unit-tests:
+    name: Unit Tests & Coverage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      # shell: bash enables "pipefail", so a failing test still fails this
+      # step even though the output is piped into tee.
+      - name: Run Unit Tests with Coverage
+        shell: bash
+        run: npm run test:coverage 2>&1 | tee test-output.txt
+
+      - name: Add Coverage Report to Job Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '## Rezultati testov enot'
+            echo '```'
+            grep -E '^ℹ (tests|suites|pass|fail|todo|skipped|cancelled) ' test-output.txt || true
+            echo '```'
+            echo '## Poročilo o pokritosti kode'
+            echo '```'
+            sed -n '/start of coverage report/,/end of coverage report/p' test-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Coverage Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: |
+            coverage/lcov.info
+            test-output.txt
+
   frontend:
-    name: Frontend Test & Build
+    name: Frontend Build
+    needs: unit-tests
     runs-on: ubuntu-latest
 
     steps:
@@ -24,14 +74,12 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Run Tests
-        run: npm test
-
       - name: Build Project
         run: npm run build
 
   backend:
     name: Backend Build
+    needs: unit-tests
     runs-on: ubuntu-latest
 
     steps:

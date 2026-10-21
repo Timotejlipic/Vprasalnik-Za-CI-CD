@@ -49,3 +49,6 @@ Thumbs.db
 
 .claude/
 .claude
+# Test coverage output
+coverage/
+test-output.txt
